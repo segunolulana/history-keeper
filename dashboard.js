@@ -113,6 +113,7 @@ async function refreshStale() {
     list.append(li);
   }
   updateButtons();
+  refreshPreview();
 }
 
 function selectedTabs() {
@@ -123,6 +124,34 @@ function selectedTabs() {
 function updateButtons() {
   $('#close-selected').disabled = selectedTabs().length === 0;
   $('#close-all').disabled = staleTabs.length === 0;
+}
+
+const PREVIEW_DAYS = 7;
+
+async function refreshPreview() {
+  const p = await chrome.runtime.sendMessage({ type: 'previewStale', days: PREVIEW_DAYS });
+  if (!p) return;
+  const notLoaded = p.total - p.loaded;
+  $('#preview-head').textContent = p.total
+    ? `Test run (${p.days} days): ${p.total} tab${p.total === 1 ? '' : 's'} would be closed`
+      + (notLoaded ? ` (${p.loaded} loaded, ${notLoaded} not loaded)` : '')
+    : `Test run (${p.days} days): nothing would be closed`;
+  const list = $('#preview-list');
+  list.replaceChildren(...p.sample.map((t) => {
+    const li = document.createElement('li');
+    li.className = 'preview-item';
+    const title = document.createElement('div');
+    title.className = 'stale-title';
+    title.textContent = t.title;
+    const url = document.createElement('div');
+    url.className = 'stale-age preview-url';
+    url.textContent = t.url;
+    const age = document.createElement('div');
+    age.className = 'stale-age';
+    age.textContent = `Last visited ${ageOf(t.lastActive)}${t.source === 'seeded' ? ' (estimated)' : ''}${t.loaded ? '' : ' · not loaded'}`;
+    li.append(title, url, age);
+    return li;
+  }));
 }
 
 async function closeTabs(tabs) {

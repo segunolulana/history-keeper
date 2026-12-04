@@ -359,9 +359,10 @@ async function reconcileTabs() {
 // THE REAPER
 // ---------------------------------------------------------------------------
 
-async function findStaleTabs() {
+// thresholdDays overrides the setting, for the dashboard's test preview.
+async function findStaleTabs(thresholdDays) {
   const s = await getSettings();
-  const cutoff = Date.now() - s.thresholdDays * DAY;
+  const cutoff = Date.now() - (thresholdDays || s.thresholdDays) * DAY;
   const { tabs, bindings, records } = await reconcileTabs();
   const tabById = new Map(tabs.map((t) => [String(t.id), t]));
   const liveByRec = new Map();
@@ -482,6 +483,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const stale = await findStaleTabs();
         await setBadge(stale.length);
         sendResponse(stale);
+        break;
+      }
+      case 'previewStale': { // read-only: what a shorter threshold would catch
+        const stale = await findStaleTabs(msg.days);
+        sendResponse({
+          days: msg.days,
+          total: stale.length,
+          loaded: stale.filter((t) => t.loaded).length,
+          sample: stale.slice(0, 3),
+        });
         break;
       }
       case 'closeTabs':    sendResponse(await closeRecords(msg.tabs)); break;

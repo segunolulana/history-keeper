@@ -77,6 +77,15 @@ h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: 
 }
 .empty { color: var(--dim); padding: 12px 4px; font-size: 14px; }
 
+.preview {
+  margin: 4px 0 14px; padding: 10px 12px;
+  border: 1px dashed var(--line); border-radius: 12px;
+}
+.preview-head { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.preview .hint { margin-bottom: 4px; }
+.preview-item { padding: 8px 0; }
+.preview-url { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .row {
   display: flex; align-items: center; justify-content: space-between;
   min-height: 52px; gap: 12px; border-bottom: 1px solid var(--line);
