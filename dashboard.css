@@ -84,6 +84,7 @@ h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: 
 .preview-head { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
 .preview .hint { margin-bottom: 4px; }
 .preview-item { padding: 8px 0; }
+.preview-group + .preview-group { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; }
 .preview-url { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .row {

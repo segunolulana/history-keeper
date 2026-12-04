@@ -485,14 +485,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse(stale);
         break;
       }
-      case 'previewStale': { // read-only: what a shorter threshold would catch
-        const stale = await findStaleTabs(msg.days);
-        sendResponse({
-          days: msg.days,
-          total: stale.length,
-          loaded: stale.filter((t) => t.loaded).length,
-          sample: stale.slice(0, 3),
-        });
+      case 'previewStale': { // read-only: what shorter thresholds would catch
+        // One reconcile at the smallest threshold, then narrow per threshold.
+        const days = msg.days.filter((d) => d > 0);
+        const all = await findStaleTabs(Math.min(...days));
+        const now = Date.now();
+        sendResponse(days.map((d) => {
+          const stale = all.filter((t) => t.lastActive < now - d * DAY); // already oldest first
+          return {
+            days: d,
+            total: stale.length,
+            loaded: stale.filter((t) => t.loaded).length,
+            sample: stale.slice(0, 3),
+          };
+        }));
         break;
       }
       case 'closeTabs':    sendResponse(await closeRecords(msg.tabs)); break;

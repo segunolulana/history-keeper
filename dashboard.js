@@ -70,7 +70,10 @@ function ageOf(ms) {
   const d = Math.floor((Date.now() - ms) / DAY);
   if (d >= 60) return `${Math.floor(d / 30)} months ago`;
   if (d >= 1) return `${d} day${d > 1 ? 's' : ''} ago`;
-  return 'today';
+  const m = Math.floor((Date.now() - ms) / 60000);
+  if (m >= 60) { const h = Math.floor(m / 60); return `${h} hour${h > 1 ? 's' : ''} ago`; }
+  if (m >= 1) return `${m} minute${m > 1 ? 's' : ''} ago`;
+  return 'just now';
 }
 
 async function refreshStale() {
@@ -126,17 +129,32 @@ function updateButtons() {
   $('#close-all').disabled = staleTabs.length === 0;
 }
 
-const PREVIEW_DAYS = 7;
+// Test-run thresholds, in days.
+const PREVIEWS = [
+  { days: 1 / (24 * 60), label: '1 minute' },
+  { days: 1 / 24, label: '1 hour' },
+  { days: 7, label: '7 days' },
+];
 
 async function refreshPreview() {
-  const p = await chrome.runtime.sendMessage({ type: 'previewStale', days: PREVIEW_DAYS });
-  if (!p) return;
+  const res = await chrome.runtime.sendMessage({ type: 'previewStale', days: PREVIEWS.map((p) => p.days) });
+  if (!Array.isArray(res)) return;
+  $('#preview-groups').replaceChildren(...res.map((p, i) => previewGroup(p, PREVIEWS[i].label)));
+}
+
+function previewGroup(p, label) {
+  const box = document.createElement('div');
+  box.className = 'preview-group';
+  const head = document.createElement('p');
+  head.className = 'preview-head';
   const notLoaded = p.total - p.loaded;
-  $('#preview-head').textContent = p.total
-    ? `Test run (${p.days} days): ${p.total} tab${p.total === 1 ? '' : 's'} would be closed`
+  head.textContent = p.total
+    ? `Test run (${label}): ${p.total} tab${p.total === 1 ? '' : 's'} would be closed`
       + (notLoaded ? ` (${p.loaded} loaded, ${notLoaded} not loaded)` : '')
-    : `Test run (${p.days} days): nothing would be closed`;
-  const list = $('#preview-list');
+    : `Test run (${label}): nothing would be closed`;
+  const list = document.createElement('ul');
+  list.className = 'stale-list';
+  box.append(head, list);
   list.replaceChildren(...p.sample.map((t) => {
     const li = document.createElement('li');
     li.className = 'preview-item';
@@ -152,6 +170,7 @@ async function refreshPreview() {
     li.append(title, url, age);
     return li;
   }));
+  return box;
 }
 
 async function closeTabs(tabs) {
