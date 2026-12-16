@@ -265,3 +265,73 @@ export async function getGraveyard() {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
 }
+
+// ---------- backup: export / merge-import ----------
+
+function getAllFrom(db, store) {
+  return new Promise((res, rej) => {
+    const r = db.transaction(store).objectStore(store).getAll();
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+
+// Everything worth keeping, as plain data.
+export async function exportStores() {
+  const db = await openDB();
+  const [visits, urls, tabs, graveyard] = await Promise.all(
+    ['visits', 'urls', 'tabs', 'graveyard'].map((s) => getAllFrom(db, s)));
+  return { visits, urls, tabs, graveyard };
+}
+
+// Merge visits: same [url, visitTime] key = same visit. Fields already here
+// win; fields only in the backup (e.g. visitId) are filled in.
+export async function mergeVisits(rows) {
+  const db = await openDB();
+  let added = 0;
+  await tx(db, 'visits', 'readwrite', (s) => {
+    for (const row of rows) {
+      if (!row || typeof row.url !== 'string' || typeof row.visitTime !== 'number') continue;
+      const g = s.get([row.url, row.visitTime]);
+      g.onsuccess = () => {
+        if (!g.result) { s.put(row); added++; return; }
+        const merged = { ...row, ...g.result };
+        if (Object.keys(merged).length !== Object.keys(g.result).length) s.put(merged);
+      };
+    }
+  });
+  return added;
+}
+
+// Merge per-URL metadata: keep whichever saw the URL most recently.
+export async function mergeUrls(rows) {
+  const db = await openDB();
+  await tx(db, 'urls', 'readwrite', (s) => {
+    for (const row of rows) {
+      if (!row || typeof row.url !== 'string') continue;
+      const g = s.get(row.url);
+      g.onsuccess = () => {
+        const cur = g.result;
+        if (!cur || (row.lastVisit || 0) > (cur.lastVisit || 0)) s.put({ ...cur, ...row });
+      };
+    }
+  });
+}
+
+// Merge the closed-tab log, skipping entries already present (same url + time).
+export async function mergeGraveyard(rows) {
+  const db = await openDB();
+  const existing = await getAllFrom(db, 'graveyard');
+  const seen = new Set(existing.map((r) => `${r.closedAt}\u0000${r.url}`));
+  let added = 0;
+  await tx(db, 'graveyard', 'readwrite', (s) => {
+    for (const row of rows) {
+      if (!row || typeof row.url !== 'string' || typeof row.closedAt !== 'number') continue;
+      const k = `${row.closedAt}\u0000${row.url}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      s.put(row);
+      added++;
+    }
+  });
+  return added;
+}

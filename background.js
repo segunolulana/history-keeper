@@ -355,6 +355,58 @@ async function reconcileTabs() {
   });
 }
 
+// Merge tab records from a backup (record ids differ between installs, so
+// match by URL). For a URL tracked here too: if it hasn't actually been
+// visited since this install first saw it, the backup's older visit time is
+// the truth; otherwise this install's newer visit wins. Unmatched backup
+// records are added: they're tabs this install hasn't seen yet.
+const NEVER_VISITED_SLACK = 5 * 60 * 1000;
+async function importTabRecords(rows) {
+  const valid = (r) => r && typeof r.url === 'string' && isTracked(r.url) && typeof r.lastActive === 'number';
+  return withRecords((ctx) => {
+    const byUrl = new Map();
+    for (const r of ctx.records.values()) {
+      if (r.removedAt) continue;
+      const prev = byUrl.get(r.url);
+      if (!prev || r.lastActive > prev.lastActive) byUrl.set(r.url, r);
+    }
+    const ids = new Set(ctx.records.keys());
+    let added = 0, updated = 0;
+    for (const b of (rows || []).filter(valid)) {
+      if (b.removedAt) continue; // closed tabs: nothing to restore
+      const cur = byUrl.get(b.url);
+      if (cur) {
+        const neverVisitedHere = cur.lastActive - (cur.firstSeen || cur.lastActive) <= NEVER_VISITED_SLACK;
+        let changed = false;
+        if (neverVisitedHere && b.lastActive < cur.lastActive) {
+          cur.lastActive = b.lastActive;
+          cur.source = b.source || 'seeded';
+          changed = true;
+        }
+        if (b.firstSeen && (!cur.firstSeen || b.firstSeen < cur.firstSeen)) { cur.firstSeen = b.firstSeen; changed = true; }
+        if ((!cur.trail || !cur.trail.length) && Array.isArray(b.trail) && b.trail.length) { cur.trail = b.trail.slice(0, 20); changed = true; }
+        delete cur.migrated;
+        if (changed) { ctx.dirty.add(cur.id); updated++; }
+      } else {
+        const id = typeof b.id === 'string' && !ids.has(b.id) ? b.id : crypto.randomUUID();
+        const rec = {
+          id, url: b.url, title: b.title || '', trail: Array.isArray(b.trail) ? b.trail.slice(0, 20) : [],
+          firstSeen: b.firstSeen || b.lastActive, lastActive: b.lastActive,
+          // Not seen in this install yet; reconcile refreshes it when it appears.
+          lastSeen: Math.min(b.lastSeen || Date.now(), Date.now()),
+          source: b.source === 'observed' ? 'observed' : 'seeded', pinned: !!b.pinned, removedAt: null,
+        };
+        ctx.records.set(id, rec);
+        ids.add(id);
+        byUrl.set(rec.url, rec);
+        ctx.dirty.add(id);
+        added++;
+      }
+    }
+    return { added, updated };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // THE REAPER
 // ---------------------------------------------------------------------------
@@ -519,6 +571,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse(stale);
         break;
       }
+      case 'importTabs':   sendResponse(await importTabRecords(msg.records)); break;
       case 'tabReport': {
         const report = await tabReport(msg.previewDays);
         await setBadge(report.stale.length);

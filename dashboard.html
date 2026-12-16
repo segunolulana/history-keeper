@@ -70,6 +70,17 @@
   </section>
 
   <section>
+    <h2>Backup</h2>
+    <p class="hint">Export before uninstalling or reinstalling, then import into the new install.
+      Importing merges with what's here; nothing is deleted.</p>
+    <div class="btn-grid">
+      <button class="btn ghost" id="backup-export">Export data</button>
+      <button class="btn ghost" id="backup-import">Import data</button>
+    </div>
+    <input type="file" id="backup-file" accept=".json,application/json" hidden>
+  </section>
+
+  <section>
     <details id="diag">
       <summary>Diagnostics</summary>
       <p class="hint">Screenshot this if closing isn't working.</p>

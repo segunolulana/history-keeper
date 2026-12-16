@@ -1,9 +1,16 @@
 {
   "manifest_version": 3,
   "name": "History Keeper & Tab Reaper",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Archives browsing history forever (beyond the 90-day limit), exports to CSV, and closes tabs you haven't touched in months. Built mobile-first.",
-  "permissions": ["history", "tabs", "alarms", "downloads", "storage"],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv9lIcBuhLDIfRhGjeio9L/AGheiraPVdpkEzk7WF21CoqQk2048wknHx+Up+wGbH00EKb3+C/bzUMhdeclt8kwv7teVAlJYS8gXSaVK/JQhwywiCQquBVWq2vs148qe5Bf6f5w3eCTHoTvOxPKDGB44zz6FfVnnWgrv/Bt2tbHjH2HmS36qgGWDtvZhXNfeBjzZSIWhrTQooB9077g+SOkxAwK6HaXGdeV6Wi0liOiSmAkD4mCUBmvKkshgror7CQFw8f319LF8B5kYeahZ1FiO5Ftlq9QPdiHPk9nUTyLGzok+hvN9H2Uv5ewSJki5Q344Oc3orW9Wq+nmVHow8TQIDAQAB",
+  "permissions": [
+    "history",
+    "tabs",
+    "alarms",
+    "downloads",
+    "storage"
+  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"

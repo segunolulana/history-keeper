@@ -4,6 +4,7 @@
 import {
   getVisitsSince, getStats, getGraveyard,
   searchVisits, getBreadcrumbs, getChildVisits, countLinkedVisits,
+  exportStores, mergeVisits, mergeUrls, mergeGraveyard,
 } from './db.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -22,8 +23,8 @@ function toCSV(header, rows) {
   return [header.join(','), ...rows.map((r) => r.map(csvEscape).join(','))].join('\n');
 }
 
-async function download(filename, text) {
-  const blob = new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' });
+async function download(filename, text, type = 'text/csv;charset=utf-8') {
+  const blob = new Blob([type.startsWith('text/csv') ? '\uFEFF' + text : text], { type });
   const url = URL.createObjectURL(blob);
   try {
     await chrome.downloads.download({ url, filename, saveAs: false });
@@ -280,6 +281,69 @@ async function runSearch() {
 }
 
 // ---------------------------------------------------------------------------
+// Backup: export everything to one JSON file; import merges it back in.
+// ---------------------------------------------------------------------------
+
+const BACKUP_APP = 'history-keeper';
+const BACKUP_FORMAT = 1;
+
+async function exportBackup() {
+  const btn = $('#backup-export');
+  btn.disabled = true;
+  try {
+    const stores = await exportStores();
+    const { settings } = await chrome.storage.local.get('settings');
+    const data = {
+      app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: new Date().toISOString(),
+      version: chrome.runtime.getManifest().version,
+      settings: settings || null, ...stores,
+    };
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    await download(`history-keeper-backup-${stamp}.json`, JSON.stringify(data), 'application/json');
+  } catch (e) {
+    console.error(e);
+    toast('Export failed');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function importBackup(file) {
+  const btn = $('#backup-import');
+  btn.disabled = true;
+  try {
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { toast("That file isn't a backup (not JSON)"); return; }
+    if (!data || data.app !== BACKUP_APP) { toast("That file isn't a History Keeper backup"); return; }
+    if (data.format > BACKUP_FORMAT) { toast('Backup is from a newer version — update the extension first'); return; }
+    const arr = (x) => (Array.isArray(x) ? x : []);
+    toast('Importing…');
+    const visits = await mergeVisits(arr(data.visits));
+    await mergeUrls(arr(data.urls));
+    const closed = await mergeGraveyard(arr(data.graveyard));
+    const tabs = (await chrome.runtime.sendMessage({ type: 'importTabs', records: arr(data.tabs) })) || { added: 0, updated: 0 };
+    // Settings only if this install never saved its own.
+    const { settings } = await chrome.storage.local.get('settings');
+    let settingsNote = '';
+    if (!settings && data.settings && typeof data.settings === 'object') {
+      await chrome.storage.local.set({ settings: data.settings });
+      await loadSettings();
+      settingsNote = ', settings restored';
+    }
+    toast(`Imported ${visits.toLocaleString()} new visits, ${tabs.added} tabs (+${tabs.updated} updated), ${closed} closed-tab entries${settingsNote}`, 7000);
+    refreshStats();
+    refreshStale();
+    if (searchLoaded) runSearch();
+  } catch (e) {
+    console.error(e);
+    toast('Import failed');
+  } finally {
+    btn.disabled = false;
+    $('#backup-file').value = '';
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Settings + stats
 // ---------------------------------------------------------------------------
 
@@ -355,12 +419,12 @@ async function refreshDiagnostics() {
 }
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 2600) {
   const el = $('#toast');
   el.textContent = msg;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
 // ---------------------------------------------------------------------------
@@ -371,6 +435,9 @@ document.querySelectorAll('[data-range]').forEach((b) =>
   b.addEventListener('click', () => exportHistory(b.dataset.range))
 );
 $('#export-graveyard').addEventListener('click', exportGraveyard);
+$('#backup-export').addEventListener('click', exportBackup);
+$('#backup-import').addEventListener('click', () => $('#backup-file').click());
+$('#backup-file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) importBackup(f); });
 $('#hs-q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
 $('#hs-day-clear').addEventListener('click', () => setSearchDay(null));
 $('#close-selected').addEventListener('click', () => closeTabs(selectedTabs()));
