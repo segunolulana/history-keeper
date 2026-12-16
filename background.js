@@ -421,8 +421,12 @@ async function tabReport(previewDays = []) {
 // removed from the list. Only what actually went away is logged and forgotten.
 async function closeRecords(items) {
   const done = [];
-  let closed = 0, dismissed = 0, failed = 0;
+  let closed = 0, dismissed = 0, failed = 0, skipped = 0;
+  // Ignore requests from a page showing an out-of-date list: a record that's
+  // gone or marked closed was already handled, and must not be logged twice.
+  const live = new Set((await tabsGetAll()).filter((r) => !r.removedAt).map((r) => r.id));
   for (const i of items) {
+    if (!live.has(i.id)) { skipped++; continue; }
     if (i.tabId == null) { done.push({ ...i, how: 'dismissed' }); dismissed++; continue; }
     try {
       await chrome.tabs.remove(i.tabId);
@@ -444,7 +448,7 @@ async function closeRecords(items) {
       }
     });
   }
-  return { closed, dismissed, failed };
+  return { closed, dismissed, failed, skipped };
 }
 
 async function sweep(forceManual) {
@@ -515,7 +519,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse(stale);
         break;
       }
-      case 'tabReport':    sendResponse(await tabReport(msg.previewDays)); break;
+      case 'tabReport': {
+        const report = await tabReport(msg.previewDays);
+        await setBadge(report.stale.length);
+        sendResponse(report);
+        break;
+      }
       case 'focusTab': {   // switch to a loaded tab (counts as a visit)
         try {
           const t = await chrome.tabs.update(msg.tabId, { active: true });

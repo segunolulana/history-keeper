@@ -168,6 +168,7 @@ async function closeOne(t) {
   const r = await chrome.runtime.sendMessage({ type: 'closeTabs', tabs: [{ id, tabId, url, title, lastActive }] });
   if (r && r.closed) toast('Tab closed — saved to log');
   else if (r && r.dismissed) toast('Removed from list — saved to log');
+  else if (r && r.skipped) toast('Already closed');
   else toast("Couldn't close that tab");
   refresh();
 }
@@ -198,10 +199,14 @@ function previewCard(p, cfg) {
   return d;
 }
 
+// One refresh at a time; a request that arrives mid-refresh (e.g. right after
+// a close) runs once more when the current one finishes, so it isn't lost.
 let loading = false;
+let again = false;
 async function refresh() {
-  if (loading) return;
+  if (loading) { again = true; return; }
   loading = true;
+  again = false;
   try {
     const r = await chrome.runtime.sendMessage({ type: 'tabReport', previewDays: PREVIEWS.map((p) => p.days) });
     if (!r) { $('#summary').textContent = 'Could not reach the extension.'; return; }
@@ -217,6 +222,7 @@ async function refresh() {
     $('#previews').replaceChildren(...r.previews.map((p, i) => previewCard(p, PREVIEWS[i])));
   } finally {
     loading = false;
+    if (again) refresh();
   }
 }
 

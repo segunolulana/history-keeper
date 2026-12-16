@@ -135,6 +135,7 @@ async function closeTabs(tabs) {
   if (r && r.closed) parts.push(`closed ${r.closed}`);
   if (r && r.dismissed) parts.push(`removed ${r.dismissed} from list`);
   if (r && r.failed) parts.push(`${r.failed} couldn't be closed`);
+  if (r && r.skipped && !parts.length) parts.push('already closed elsewhere');
   toast(`${parts.join(', ') || 'Nothing changed'} — saved to log`);
   refreshStale();
 }
@@ -396,3 +397,8 @@ try { if (localStorage.getItem('hsOpen') === '1') $('#hs').open = true; } catch 
 loadSettings();
 refreshStats();
 refreshStale();
+
+// Coming back (Back button, tab switcher): the lists may be out of date,
+// e.g. after closing tabs in the Tab inspector.
+window.addEventListener('pageshow', (e) => { if (e.persisted) { refreshStale(); refreshStats(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStale(); });
