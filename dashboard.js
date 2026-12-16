@@ -116,7 +116,6 @@ async function refreshStale() {
     list.append(li);
   }
   updateButtons();
-  refreshPreview();
 }
 
 function selectedTabs() {
@@ -127,50 +126,6 @@ function selectedTabs() {
 function updateButtons() {
   $('#close-selected').disabled = selectedTabs().length === 0;
   $('#close-all').disabled = staleTabs.length === 0;
-}
-
-// Test-run thresholds, in days.
-const PREVIEWS = [
-  { days: 1 / (24 * 60), label: '1 minute' },
-  { days: 1 / 24, label: '1 hour' },
-  { days: 7, label: '7 days' },
-];
-
-async function refreshPreview() {
-  const res = await chrome.runtime.sendMessage({ type: 'previewStale', days: PREVIEWS.map((p) => p.days) });
-  if (!Array.isArray(res)) return;
-  $('#preview-groups').replaceChildren(...res.map((p, i) => previewGroup(p, PREVIEWS[i].label)));
-}
-
-function previewGroup(p, label) {
-  const box = document.createElement('div');
-  box.className = 'preview-group';
-  const head = document.createElement('p');
-  head.className = 'preview-head';
-  const notLoaded = p.total - p.loaded;
-  head.textContent = p.total
-    ? `Test run (${label}): ${p.total} tab${p.total === 1 ? '' : 's'} would be closed`
-      + (notLoaded ? ` (${p.loaded} loaded, ${notLoaded} not loaded)` : '')
-    : `Test run (${label}): nothing would be closed`;
-  const list = document.createElement('ul');
-  list.className = 'stale-list';
-  box.append(head, list);
-  list.replaceChildren(...p.sample.map((t) => {
-    const li = document.createElement('li');
-    li.className = 'preview-item';
-    const title = document.createElement('div');
-    title.className = 'stale-title';
-    title.textContent = t.title;
-    const url = document.createElement('div');
-    url.className = 'stale-age preview-url';
-    url.textContent = t.url;
-    const age = document.createElement('div');
-    age.className = 'stale-age';
-    age.textContent = `Last visited ${ageOf(t.lastActive)}${t.source === 'seeded' ? ' (estimated)' : ''}${t.loaded ? '' : ' · not loaded'}`;
-    li.append(title, url, age);
-    return li;
-  }));
-  return box;
 }
 
 async function closeTabs(tabs) {

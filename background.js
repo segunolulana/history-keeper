@@ -359,10 +359,10 @@ async function reconcileTabs() {
 // THE REAPER
 // ---------------------------------------------------------------------------
 
-// thresholdDays overrides the setting, for the dashboard's test preview.
-async function findStaleTabs(thresholdDays) {
+// Every tracked tab that is still open (as far as we know), oldest visit
+// first, with what's needed to judge and show it. One reconcile per call.
+async function tabCandidates() {
   const s = await getSettings();
-  const cutoff = Date.now() - (thresholdDays || s.thresholdDays) * DAY;
   const { tabs, bindings, records } = await reconcileTabs();
   const tabById = new Map(tabs.map((t) => [String(t.id), t]));
   const liveByRec = new Map();
@@ -370,20 +370,50 @@ async function findStaleTabs(thresholdDays) {
     const t = tabById.get(tid);
     if (t) liveByRec.set(rid, t);
   }
-  const stale = [];
-  for (const r of records) {
-    if (r.removedAt || r.lastActive >= cutoff) continue;
-    const t = liveByRec.get(r.id);
-    if (t && t.active) continue;                              // never close the tab in use
-    if (s.keepPinned && (t ? t.pinned : r.pinned)) continue;
-    stale.push({
-      id: r.id, tabId: t ? t.id : null, loaded: !!t,
-      url: r.url, title: r.title || r.url,
-      lastActive: r.lastActive, source: r.source, trail: (r.trail || []).length,
-    });
-  }
-  stale.sort((a, b) => a.lastActive - b.lastActive);
-  return stale;
+  const items = records
+    .filter((r) => !r.removedAt)
+    .map((r) => {
+      const t = liveByRec.get(r.id);
+      return {
+        id: r.id, tabId: t ? t.id : null, loaded: !!t,
+        active: !!(t && t.active), pinned: t ? !!t.pinned : !!r.pinned,
+        url: r.url, title: r.title || r.url,
+        lastActive: r.lastActive, firstSeen: r.firstSeen || null, source: r.source,
+        trail: (r.trail || []).length, pages: r.trail || [],
+      };
+    })
+    .sort((a, b) => a.lastActive - b.lastActive);
+  return { s, items };
+}
+
+// Could this tab be closed, ignoring age? Never the tab in use; pinned per setting.
+const closable = (s) => (t) => !t.active && !(s.keepPinned && t.pinned);
+
+async function findStaleTabs(thresholdDays) {
+  const { s, items } = await tabCandidates();
+  const cutoff = Date.now() - (thresholdDays || s.thresholdDays) * DAY;
+  return items.filter(closable(s)).filter((t) => t.lastActive < cutoff);
+}
+
+// Everything the tab inspector page shows, from one reconcile.
+async function tabReport(previewDays = []) {
+  const { s, items } = await tabCandidates();
+  const now = Date.now();
+  const ok = closable(s);
+  items.forEach((t) => { t.closable = ok(t); });
+  const eligible = items.filter(ok);
+  const staleFor = (days) => eligible.filter((t) => t.lastActive < now - days * DAY);
+  return {
+    now,
+    thresholdDays: s.thresholdDays,
+    tracked: items.length,
+    oldest: items.slice(0, 3),          // regardless of threshold, pinned or active
+    stale: staleFor(s.thresholdDays),   // the full list at the current setting
+    previews: previewDays.filter((d) => d > 0).map((d) => {
+      const list = staleFor(d);
+      return { days: d, total: list.length, loaded: list.filter((t) => t.loaded).length, sample: list.slice(0, 3) };
+    }),
+  };
 }
 
 // Loaded tabs are closed one by one (a single bad id would make a batched
@@ -485,20 +515,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse(stale);
         break;
       }
-      case 'previewStale': { // read-only: what shorter thresholds would catch
-        // One reconcile at the smallest threshold, then narrow per threshold.
-        const days = msg.days.filter((d) => d > 0);
-        const all = await findStaleTabs(Math.min(...days));
-        const now = Date.now();
-        sendResponse(days.map((d) => {
-          const stale = all.filter((t) => t.lastActive < now - d * DAY); // already oldest first
-          return {
-            days: d,
-            total: stale.length,
-            loaded: stale.filter((t) => t.loaded).length,
-            sample: stale.slice(0, 3),
-          };
-        }));
+      case 'tabReport':    sendResponse(await tabReport(msg.previewDays)); break;
+      case 'focusTab': {   // switch to a loaded tab (counts as a visit)
+        try {
+          const t = await chrome.tabs.update(msg.tabId, { active: true });
+          if (t && t.windowId != null && chrome.windows) {
+            try { await chrome.windows.update(t.windowId, { focused: true }); } catch { /* not on mobile */ }
+          }
+          sendResponse(true);
+        } catch { sendResponse(false); }
         break;
       }
       case 'closeTabs':    sendResponse(await closeRecords(msg.tabs)); break;

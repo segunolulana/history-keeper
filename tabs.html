@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab Inspector</title>
+<link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+<main>
+  <header>
+    <a class="back" href="dashboard.html">← Dashboard</a>
+    <h1>Tab inspector</h1>
+    <p id="summary" class="stats">Loading…</p>
+  </header>
+
+  <section>
+    <details class="card" id="sec-oldest" open>
+      <summary>Oldest tabs <span class="count" id="count-oldest"></span></summary>
+      <p class="hint">The tabs you visited longest ago, whatever your threshold. Includes pinned tabs and the tab you're on.</p>
+      <ul class="tab-list" id="list-oldest"></ul>
+    </details>
+  </section>
+
+  <section>
+    <details class="card" id="sec-stale" open>
+      <summary><span id="stale-label">Stale tabs</span> <span class="count" id="count-stale"></span></summary>
+      <p class="hint">Every tab past your threshold. Tap a tab for its full title and URL.
+        <span class="tag">not loaded</span> tabs can't be closed by the extension: close them in your tab switcher, then tap Remove.</p>
+      <ul class="tab-list" id="list-stale"></ul>
+    </details>
+  </section>
+
+  <section>
+    <h2>Test runs</h2>
+    <p class="hint">Nothing is closed by these. They show what a shorter threshold would catch, so you can check tracking works.</p>
+    <div id="previews"></div>
+  </section>
+
+  <dialog class="tab-dialog" id="tab-dialog" aria-labelledby="d-title">
+    <h3 id="d-title"></h3>
+    <div class="full-url" id="d-url"></div>
+    <dl id="d-meta"></dl>
+    <div id="d-pages"></div>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="d-copy" type="button">Copy URL</button>
+      <button class="btn ghost" id="d-go" type="button">Go to tab</button>
+      <button class="btn danger" id="d-close" type="button">Close tab</button>
+      <button class="btn ghost" id="d-dismiss" type="button" autofocus>Done</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+</main>
+<script type="module" src="tabs.js"></script>
+</body>
+</html>
